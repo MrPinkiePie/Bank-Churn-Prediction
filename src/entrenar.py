@@ -16,6 +16,7 @@ Uso desde la raíz del proyecto:
 from __future__ import annotations
 
 import argparse
+import os
 from typing import Any
 
 import pandas as pd
@@ -76,7 +77,67 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Si se activa, omite Boruta y entrena con todas las variables.",
     )
+    parser.add_argument(
+        "--mlflow-uri",
+        type=str,
+        default=os.getenv("MLFLOW_TRACKING_URI", ""),
+        help="URI del servidor MLflow (opcional; por defecto usa MLFLOW_TRACKING_URI).",
+    )
     return parser.parse_args()
+
+
+def _log_to_mlflow(
+    mlflow_uri: str,
+    summary: dict[str, Any],
+    best_pipeline: Any,
+) -> None:
+    """Registra experimento, métricas, gráficos y modelo en MLflow si está configurado."""
+    if not mlflow_uri:
+        return
+    try:
+        import mlflow
+        import mlflow.sklearn
+    except ImportError:
+        logger.warning("MLflow no está instalado; se omite el registro en %s.", mlflow_uri)
+        return
+
+    try:
+        mlflow.set_tracking_uri(mlflow_uri)
+        mlflow.set_experiment("bank-churn-prediction")
+        best_strategy = summary["best_strategy"]
+        best_info = summary["strategies"][best_strategy]
+        best_metrics = best_info["test_metrics"]
+
+        with mlflow.start_run(run_name=f"xgb_{best_strategy}_boruta_optuna"):
+            mlflow.log_params(
+                {
+                    "best_strategy": best_strategy,
+                    "optuna_metric": summary["optuna_metric"],
+                    "optuna_n_trials": summary["optuna_n_trials"],
+                    "use_boruta": summary["use_boruta"],
+                    "n_features_total": summary["n_features_total"],
+                    "n_features_selected": summary["n_features_selected"],
+                    **{f"xgb_{k}": v for k, v in best_info["best_params"].items()},
+                }
+            )
+            mlflow.log_metrics(
+                {
+                    "cv_best_score": best_info["best_cv_score"],
+                    "test_accuracy": best_metrics["accuracy"],
+                    "test_precision": best_metrics["precision"],
+                    "test_recall": best_metrics["recall"],
+                    "test_f1": best_metrics["f1_score"],
+                    "test_roc_auc": best_metrics["roc_auc"],
+                    "test_pr_auc": best_metrics["pr_auc"],
+                }
+            )
+            for fig_path in FIGURES_DIR.glob("*.png"):
+                mlflow.log_artifact(str(fig_path), artifact_path="figures")
+            mlflow.log_artifact(str(REPORTS_DIR / "metrics_summary.json"), artifact_path="reports")
+            mlflow.sklearn.log_model(best_pipeline, artifact_path="model")
+        logger.info("Experimento registrado en MLflow (%s).", mlflow_uri)
+    except Exception as exc:
+        logger.warning("No se pudo registrar en MLflow (%s): %s", mlflow_uri, exc)
 
 
 def run_training_pipeline(
@@ -84,6 +145,7 @@ def run_training_pipeline(
     metric: str = OPTUNA_CONFIG["scoring_metric"],
     strategies: list[str] | None = None,
     use_boruta: bool = True,
+    mlflow_uri: str = "",
 ) -> dict[str, Any]:
     """Ejecuta el pipeline completo de entrenamiento y evaluación."""
     ensure_directories()
@@ -219,6 +281,7 @@ def run_training_pipeline(
         "strategies": results_by_strategy,
     }
     save_json(summary, REPORTS_DIR / "metrics_summary.json")
+    _log_to_mlflow(mlflow_uri=mlflow_uri, summary=summary, best_pipeline=best_pipeline)
     logger.info("Pipeline completado exitosamente. Artefactos guardados en %s y %s.", MODELS_DIR, FIGURES_DIR)
     return summary
 
@@ -230,4 +293,5 @@ if __name__ == "__main__":
         metric=args.metric,
         strategies=args.strategies,
         use_boruta=not args.skip_boruta,
+        mlflow_uri=args.mlflow_uri,
     )

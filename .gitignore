@@ -27,3 +27,7 @@ Thumbs.db
 *.log
 tmp/
 .pytest_cache/
+
+# MLflow local artifacts
+mlruns/
+mlflow.db

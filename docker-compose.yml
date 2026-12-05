@@ -1,0 +1,65 @@
+services:
+  # 1. Tracking Server de MLflow (experimentos, métricas, gráficos y registro de modelos)
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.19.0
+    container_name: bank-churn-mlflow
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlruns:/mlflow/mlruns
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:////mlflow/mlruns/mlflow.db
+      --default-artifact-root /mlflow/mlruns/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mlops-net
+
+  # 2. Servicio de entrenamiento reproducible (Boruta + Optuna + XGBoost + SHAP + MLflow)
+  #    Ejecutar bajo demanda con: docker compose --profile train run --rm trainer
+  trainer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bank-churn-trainer
+    profiles: ["train"]
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./reports:/app/reports
+      - ./mlruns:/mlflow/mlruns
+    command: ["python", "-m", "src.entrenar", "--n-trials", "35"]
+    networks:
+      - mlops-net
+
+  # 3. API REST de inferencia en producción (FastAPI + Uvicorn)
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bank-churn-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models:ro
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - mlops-net
+
+networks:
+  mlops-net:
+    driver: bridge

@@ -1,6 +1,6 @@
-# 🏦 Predicción de Fuga de Clientes Bancarios (Bank Churn Prediction)
+# 🏦 Predicción de Fuga de Clientes Bancarios (Bank Churn Prediction — MLOps)
 
-Pipeline modular de Machine Learning bajo arquitectura **Cookiecutter Data Science** para predecir la fuga de clientes (*Churn*) en el sector bancario, integrando un **EDA estadístico robusto**, **ingeniería de características**, **selección de variables con Boruta**, **optimización bayesiana con Optuna** (libre de *data leakage* mediante `imblearn.pipeline.Pipeline`), **XGBoost** e **interpretabilidad con SHAP**.
+Pipeline end-to-end de Machine Learning y **MLOps** bajo arquitectura **Cookiecutter Data Science** para predecir la fuga de clientes (*Churn*) en el sector bancario. Integra un **EDA estadístico robusto**, **ingeniería de características**, **selección de variables con Boruta**, **optimización bayesiana con Optuna** (sin *data leakage* mediante `imblearn.pipeline.Pipeline`), **XGBoost**, **SHAP**, **tracking con MLflow**, **API REST con FastAPI**, **contenerización con Docker / Docker Compose** y **CI con GitHub Actions**.
 
 ---
 
@@ -8,6 +8,8 @@ Pipeline modular de Machine Learning bajo arquitectura **Cookiecutter Data Scien
 
 ```text
 Bank-Churn-Prediction/
+├── .github/workflows/
+│   └── mlops-ci.yml                  # CI/CD: pytest + validación de build Docker
 ├── data/
 │   ├── raw/                          # Dataset crudo (Bank Customer Churn Prediction.csv)
 │   ├── interim/                      # Datos intermedios
@@ -22,7 +24,10 @@ Bank-Churn-Prediction/
 │   ├── seleccion.py                  # Selección formal de características con Boruta
 │   ├── optimizar.py                  # Optimización de hiperparámetros con Optuna + StratifiedKFold
 │   ├── evaluar.py                    # Métricas, curvas ROC/PR, matriz de confusión y SHAP
-│   └── entrenar.py                   # Script CLI end-to-end de entrenamiento y evaluación
+│   ├── entrenar.py                   # Script CLI de entrenamiento + registro en MLflow
+│   └── api.py                        # API REST de inferencia (FastAPI + Pydantic)
+├── tests/
+│   └── test_pipeline.py              # Pruebas unitarias de features y endpoints FastAPI
 ├── models/
 │   ├── best_model_xgb.joblib         # Pipeline ganador serializado (resampler + XGBoost)
 │   └── selected_features.json        # Variables confirmadas por Boruta
@@ -30,6 +35,8 @@ Bank-Churn-Prediction/
 │   ├── boruta_ranking.csv            # Ranking y decisión de Boruta por variable
 │   ├── metrics_summary.json          # Resumen completo de métricas e hiperparámetros
 │   └── figures/                      # Gráficos del EDA, Boruta, Optuna, ROC/PR y SHAP
+├── Dockerfile                        # Imagen reproducible (entrenamiento e inferencia)
+├── docker-compose.yml                # Orquestación MLOps: MLflow + Trainer + FastAPI
 ├── pyproject.toml
 ├── requirements.txt
 └── README.md
@@ -85,7 +92,53 @@ Bank-Churn-Prediction/
 
 ---
 
-## 🚀 Instalación y Ejecución
+## ⚙️ Arquitectura MLOps (Docker + MLflow + FastAPI + GitHub Actions)
+
+```mermaid
+flowchart LR
+    A["Dataset Crudo (data/raw)"] --> B["Trainer Container (src/entrenar.py)"]
+    B -->|"Boruta + Optuna + XGBoost + SHAP"| C["MLflow Server (:5000)"]
+    B -->|"best_model_xgb.joblib + features"| D["Volumen Compartido (models/)"]
+    D --> E["FastAPI Service (:8000)"]
+    E -->|"GET /health, POST /predict, /predict/batch"| F["Cliente / Sistema Bancario"]
+    G["GitHub Actions (mlops-ci.yml)"] -->|"pytest + docker build"| E
+```
+
+### Levantar el entorno MLOps con Docker Compose
+
+```bash
+# 1. Levantar MLflow UI (http://localhost:5000) y la API FastAPI (http://localhost:8000/docs)
+docker compose up --build -d
+
+# 2. (Opcional) Re-entrenar el modelo en contenedor registrando experimento y artefactos en MLflow
+docker compose --profile train run --rm trainer
+
+# 3. Probar la API de inferencia
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{
+    "credit_score": 619,
+    "country": "Germany",
+    "gender": "Female",
+    "age": 48,
+    "tenure": 2,
+    "balance": 125000.0,
+    "products_number": 3,
+    "credit_card": 1,
+    "active_member": 0,
+    "estimated_salary": 95000.0
+  }'
+```
+
+### Endpoints disponibles (`src/api.py`)
+- `GET /health` — Healthcheck del servicio y verificación del modelo cargado.
+- `POST /predict` — Scoring de riesgo de fuga individual (`churn_prediction`, `churn_probability`, `risk_tier`).
+- `POST /predict/batch` — Scoring masivo por lotes (hasta 1,000 clientes por solicitud).
+- `GET /docs` — Documentación interactiva Swagger UI.
+
+---
+
+## 🚀 Ejecución Local (sin Docker)
 
 ```bash
 # 1. Clonar el repositorio
@@ -98,11 +151,11 @@ pip install -r requirements.txt
 # 3. Ejecutar el pipeline completo (Feature Engineering + Boruta + Optuna + XGBoost + SHAP)
 python -m src.entrenar --n-trials 40
 
-# Opciones disponibles:
-#   --n-trials 40                                  # Número de trials de Optuna por estrategia
-#   --metric f1                                    # Métrica CV: f1 | recall | roc_auc | pr_auc
-#   --strategies undersampling oversampling smote  # Estrategias de balanceo a comparar
-#   --skip-boruta                                  # Opcional: omitir selección con Boruta
+# 4. Ejecutar pruebas automatizadas
+pytest -v tests/
+
+# 5. Levantar la API localmente
+uvicorn src.api:app --reload --port 8000
 ```
 
 Para explorar el análisis exploratorio detallado, abre [notebooks/01_eda_robusto.ipynb](notebooks/01_eda_robusto.ipynb) en Jupyter o VS Code.
