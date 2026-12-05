@@ -1,0 +1,21 @@
+{
+  "selected_features": [
+    "age",
+    "products_number",
+    "credit_score_by_age",
+    "high_products_flag",
+    "active_member",
+    "country_Germany",
+    "balance_per_product",
+    "products_per_tenure",
+    "balance",
+    "tenure_by_age",
+    "active_with_card",
+    "balance_to_salary_ratio",
+    "credit_score",
+    "gender_Female",
+    "is_zero_balance",
+    "gender_Male",
+    "country_France"
+  ]
+}
