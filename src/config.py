@@ -59,3 +59,14 @@ OPTUNA_CONFIG = {
 
 # Estrategias de balanceo a comparar (conservando el enfoque original)
 RESAMPLING_STRATEGIES = ["undersampling", "oversampling", "smote"]
+
+# Parámetros económicos para KPIs de negocio y optimización de umbral (Beneficio Neto de Retención)
+BUSINESS_CONFIG = {
+    "net_interest_margin": 0.025,       # Spread financiero anual estimado sobre saldo (2.5%)
+    "annual_fee_per_product": 120.0,    # Ingreso anual promedio por producto contratado (USD)
+    "campaign_cost_per_client": 150.0,  # Costo de contacto + incentivo de retención (USD)
+    "retention_success_rate": 0.35,     # Probabilidad efectiva de retener a un churner contactado (35%)
+    "threshold_grid_min": 0.10,
+    "threshold_grid_max": 0.90,
+    "threshold_grid_steps": 81,
+}

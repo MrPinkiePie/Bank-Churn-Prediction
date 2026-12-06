@@ -1,0 +1,27 @@
+{
+  "optimal_threshold": 0.28,
+  "assumptions": {
+    "net_interest_margin": 0.025,
+    "annual_fee_per_product": 120.0,
+    "campaign_cost_per_client": 150.0,
+    "retention_success_rate": 0.35,
+    "threshold_grid_min": 0.1,
+    "threshold_grid_max": 0.9,
+    "threshold_grid_steps": 81
+  },
+  "test_kpis": {
+    "threshold": 0.28,
+    "clients_contacted": 814,
+    "pct_portfolio_contacted": 32.56,
+    "true_positives": 397,
+    "false_positives": 417,
+    "campaign_spend_usd": 122100.0,
+    "expected_retained_margin_usd": 345087.48,
+    "expected_net_profit_usd": 222987.48,
+    "campaign_roi_pct": 182.63,
+    "total_balance_at_risk_usd": 46615931.86,
+    "balance_at_risk_captured_usd": 36611369.28,
+    "expected_retained_balance_usd": 12813979.25,
+    "balance_at_risk_captured_pct": 78.54
+  }
+}
