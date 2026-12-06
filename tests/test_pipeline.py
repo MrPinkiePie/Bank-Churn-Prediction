@@ -7,6 +7,23 @@ from fastapi.testclient import TestClient
 
 from src.api import app
 from src.features import build_features
+from src.negocio import evaluate_retention_policy, optimize_profit_threshold
+
+
+def test_business_retention_profit_engine() -> None:
+    y_true = [1, 1, 0, 0]
+    y_proba = [0.85, 0.65, 0.30, 0.10]
+    values = [4000.0, 2500.0, 1000.0, 500.0]
+    balances = [150000.0, 90000.0, 30000.0, 0.0]
+
+    tau_opt, curve = optimize_profit_threshold(y_true, y_proba, values, balances)
+    assert 0.1 <= tau_opt <= 0.9
+    assert not curve.empty
+
+    kpis = evaluate_retention_policy(y_true, y_proba, values, balances, threshold=tau_opt)
+    assert kpis["expected_net_profit_usd"] > 0
+    assert kpis["campaign_roi_pct"] > 0
+    assert kpis["balance_at_risk_captured_pct"] == 100.0
 
 
 def _sample_customer_dict() -> dict:
