@@ -24,12 +24,14 @@ Bank-Churn-Prediction/
 │   ├── seleccion.py                  # Selección formal de características con Boruta
 │   ├── optimizar.py                  # Optimización de hiperparámetros con Optuna + StratifiedKFold
 │   ├── evaluar.py                    # Métricas, curvas ROC/PR, matriz de confusión y SHAP
+│   ├── negocio.py                    # Motor de beneficio neto de retención, ROI y umbral óptimo (τ*)
 │   ├── entrenar.py                   # Script CLI de entrenamiento + registro en MLflow
-│   └── api.py                        # API REST de inferencia (FastAPI + Pydantic)
+│   └── api.py                        # API REST con umbral óptimo y beneficio esperado (FastAPI)
 ├── tests/
-│   └── test_pipeline.py              # Pruebas unitarias de features y endpoints FastAPI
+│   └── test_pipeline.py              # Pruebas unitarias (features, motor económico y FastAPI)
 ├── models/
 │   ├── best_model_xgb.joblib         # Pipeline ganador serializado (resampler + XGBoost)
+│   ├── decision_policy.json          # Punto de corte económico óptimo (τ*) y KPIs financieros
 │   └── selected_features.json        # Variables confirmadas por Boruta
 ├── reports/
 │   ├── boruta_ranking.csv            # Ranking y decisión de Boruta por variable
@@ -76,6 +78,19 @@ Bank-Churn-Prediction/
 > **Lectura de negocio:**
 > - **SMOTE** obtiene el mejor equilibrio general (**F1 = 62.8%**, **Precision = 65.8%**, **Accuracy = 85.5%**), ideal cuando el presupuesto de campañas de retención es acotado.
 > - **Random Undersampling** detecta al **80.0%** de los clientes que fugan (**ROC-AUC = 0.875**, **PR-AUC = 0.721**), superando en +7 puntos porcentuales de Recall y +4.1 puntos de F1 a la versión original del proyecto.
+
+---
+
+## 💰 KPIs Económicos de Retención y Punto de Corte Óptimo ($\tau^*$)
+
+Para traducir las probabilidades de fuga en impacto financiero accionable (`src/negocio.py`), se modela el valor anual por cliente a partir de su `balance` (spread financiero de 2.5% anual) y `products_number` (\$120/producto), frente a un costo de campaña de \$150/cliente y una tasa realista de retención efectiva del 35%. El punto de corte óptimo ($\tau^* = 0.28$) se calibra sobre probabilidades *out-of-fold* en entrenamiento (cero *data leakage*):
+
+| Política de Campaña (Test Set, n = 2,500) | Umbral ($\tau$) | Cartera Contactada | Utilidad Neta Esperada | ROI de Campaña | Saldo en Riesgo Capturado | Saldo Retenido Esperado |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Umbral Estándar** | 0.50 | 18.6% | \$201,396 | 288.7% | 61.5% | \$10.03 M |
+| **Umbral Económico Óptimo ($\tau^*$)** | **0.28** | **32.6%** | **\$222,987 (+10.7%)** | **182.6%** | **78.5% (+17.0 pp)** | **\$12.81 M** |
+
+![Optimización Económica del Punto de Corte](reports/figures/business_threshold_optimization.png)
 
 ---
 
